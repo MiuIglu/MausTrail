@@ -1,6 +1,6 @@
-# Creates MausSpur.ico (mouse pointer with a rainbow trail) in several sizes
+# Creates MouseTrail.ico (mouse pointer with a rainbow trail) in several sizes
 Add-Type -AssemblyName System.Drawing
-$target = Join-Path $PSScriptRoot "MausSpur.ico"
+$target = Join-Path $PSScriptRoot "MouseTrail.ico"
 $sizes = 16, 24, 32, 48, 64, 128, 256
 $pngs = @()
 

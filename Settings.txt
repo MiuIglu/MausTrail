@@ -1,4 +1,4 @@
-﻿# ===== MausSpur settings =====
+﻿# ===== MouseTrail settings =====
 # Change a value and save (Ctrl+S) - the program applies it immediately.
 # Lines starting with # are just comments.
 #

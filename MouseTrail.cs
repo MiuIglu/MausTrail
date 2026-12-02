@@ -1,4 +1,4 @@
-// MausSpur - a colorful mouse trail for the Windows desktop.
+// MouseTrail - a colorful mouse trail for the Windows desktop.
 // The trail (and the optional colored cursor) only appears while the desktop is the active window.
 using System;
 using System.Collections.Generic;
@@ -21,7 +21,7 @@ static class Program
     static void Main()
     {
         bool isNew;
-        using (var m = new Mutex(true, "MausSpur_SingleInstance", out isNew))
+        using (var m = new Mutex(true, "MouseTrail_SingleInstance", out isNew))
         {
             if (!isNew) return;
             SetProcessDPIAware();
@@ -48,7 +48,7 @@ class Settings
     public List<string> Errors = new List<string>();
 
     public const string Template =
-@"# ===== MausSpur settings =====
+@"# ===== MouseTrail settings =====
 # Change a value and save (Ctrl+S) - the program applies it immediately.
 # Lines starting with # are just comments.
 #
@@ -270,7 +270,7 @@ class TrailWindow : Form
         menu.Items.Add(on);
         menu.Items.Add("Exit", null, (s, e) => Close());
         tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        tray.Text = "MausSpur";
+        tray.Text = "MouseTrail";
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (s, e) => OpenSettings();
         tray.Visible = true;
@@ -293,8 +293,8 @@ class TrailWindow : Form
             Cursors2.Restore();
             if (notify)
             {
-                if (settings.Errors.Count > 0) tray.ShowBalloonTip(4000, "MausSpur - problem in settings", string.Join("\n", settings.Errors), ToolTipIcon.Warning);
-                else tray.ShowBalloonTip(1500, "MausSpur", "Settings applied", ToolTipIcon.Info);
+                if (settings.Errors.Count > 0) tray.ShowBalloonTip(4000, "MouseTrail - problem in settings", string.Join("\n", settings.Errors), ToolTipIcon.Warning);
+                else tray.ShowBalloonTip(1500, "MouseTrail", "Settings applied", ToolTipIcon.Info);
             }
         }
         catch (IOException) { /* file is being saved right now - try again later */ }

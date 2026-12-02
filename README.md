@@ -1,4 +1,4 @@
-# MausSpur 🖱️🌈
+# MouseTrail 🖱️🌈
 
 A small Windows program that leaves a colorful, glowing **trail behind your mouse cursor** — but only while you are on the **desktop**. As soon as you click into another program, the trail disappears so it never gets in your way.
 
@@ -16,7 +16,7 @@ You can also give the mouse cursor its own color while you are on the desktop.
 
 ## Download & start
 
-1. Go to [**Releases**](../../releases) and download `MausSpur.exe`.
+1. Go to [**Releases**](../../releases) and download `MouseTrail.exe`.
 2. Put it in its own folder and double-click it.
 3. Click on an empty spot on your desktop and move the mouse.
 
@@ -33,7 +33,7 @@ The program runs in the background. You can find its icon in the system tray (bo
 
 ## Settings
 
-On the first start, the program creates a file called `Settings.txt` next to `MausSpur.exe`. Open it (double-click the tray icon), change a value and save with **Ctrl+S** — the change is applied immediately.
+On the first start, the program creates a file called `Settings.txt` next to `MouseTrail.exe`. Open it (double-click the tray icon), change a value and save with **Ctrl+S** — the change is applied immediately.
 
 | Setting | Meaning | Example |
 |---|---|---|
@@ -66,10 +66,10 @@ CursorOutline = White
 No extra tools needed — the C# compiler is already part of Windows (.NET Framework 4).
 
 ```powershell
-& "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize /win32icon:MausSpur.ico /out:MausSpur.exe MausSpur.cs
+& "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize /win32icon:MouseTrail.ico /out:MouseTrail.exe MouseTrail.cs
 ```
 
-To redraw the icon (`MausSpur.ico`):
+To redraw the icon (`MouseTrail.ico`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\CreateIcon.ps1
@@ -79,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File .\CreateIcon.ps1
 
 | File | Content |
 |---|---|
-| `MausSpur.cs` | The whole program (C#, Windows Forms) |
-| `MausSpur.ico` | The program icon |
+| `MouseTrail.cs` | The whole program (C#, Windows Forms) |
+| `MouseTrail.ico` | The program icon |
 | `CreateIcon.ps1` | Script that draws the icon |
 | `Settings.txt` | Example settings (created automatically on first start) |
