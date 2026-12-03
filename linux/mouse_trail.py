@@ -28,6 +28,7 @@ except (ImportError, ValueError):
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.txt")
+ICON_PATH = os.path.join(HERE, "mouse_trail.png")
 
 TEMPLATE = """# ===== MouseTrail settings =====
 # Change a value and save - the program applies it immediately.
@@ -167,7 +168,8 @@ def spline(p0, p1, p2, p3, u):
 def notify(title, text):
     print("%s: %s" % (title, text))
     if shutil.which("notify-send"):
-        subprocess.Popen(["notify-send", "-t", "3000", title, text])
+        icon = ["-i", ICON_PATH] if os.path.exists(ICON_PATH) else []
+        subprocess.Popen(["notify-send", "-t", "3000"] + icon + [title, text])
 
 
 class DesktopChecker:
@@ -353,6 +355,11 @@ class TrailWindow(Gtk.Window):
 
 def main():
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # Ctrl+C stops the program
+    if os.path.exists(ICON_PATH):
+        try:
+            Gtk.Window.set_default_icon_from_file(ICON_PATH)
+        except GLib.Error:
+            pass
     TrailWindow()
     print("MouseTrail is running. Stop it with Ctrl+C (or: pkill -f mouse_trail.py)")
     Gtk.main()

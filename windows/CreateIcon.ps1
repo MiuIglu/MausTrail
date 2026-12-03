@@ -54,3 +54,8 @@ for ($i = 0; $i -lt $sizes.Count; $i++) {
 foreach ($d in $pngs) { $w.Write($d) }
 $w.Close()
 "Icon created: $target"
+
+# The biggest size also as PNG for the Linux version
+$png = Join-Path $PSScriptRoot "..\linux\mouse_trail.png"
+[System.IO.File]::WriteAllBytes($png, $pngs[$pngs.Count - 1])
+"PNG created: $png"

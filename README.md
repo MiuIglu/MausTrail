@@ -52,7 +52,7 @@ To redraw the icon: `powershell -ExecutionPolicy Bypass -File .\CreateIcon.ps1`
 
 ### Install
 
-1. Go to [**Releases**](../../releases), download `MouseTrail-Linux.zip` and unzip it. You get a folder `MouseTrail` with `mouse_trail.py` (the program) and `settings.txt` (the settings).
+1. Go to [**Releases**](../../releases), download `MouseTrail-Linux.zip` and unzip it. You get a folder `MouseTrail` with `mouse_trail.py` (the program), `settings.txt` (the settings), `mouse_trail.png` (the icon) and `install.sh`.
 2. Install what it needs — open a terminal and type the line for your Linux:
 
 | Linux | Command |
@@ -61,9 +61,19 @@ To redraw the icon: `powershell -ExecutionPolicy Bypass -File .\CreateIcon.ps1`
 | Fedora | `sudo dnf install python3-gobject gtk3 xprop` |
 | Arch, Manjaro | `sudo pacman -S python-gobject gtk3 xorg-xprop` |
 
+3. **Optional – icon on the desktop and in the app menu:** in the terminal, go to the folder and run
+
+   ```bash
+   sh install.sh
+   ```
+
+   Now MouseTrail has its own icon on the desktop and in the app menu and starts with a double-click. On Ubuntu, right-click the desktop icon once and choose **Allow Launching**.
+
+   > Keep the `MouseTrail` folder where it is after running `install.sh` — the icon points to it.
+
 ### Start & stop
 
-In the terminal, go to the unzipped folder and start it:
+Double-click the MouseTrail icon — or, in the terminal, go to the unzipped folder and start it:
 
 ```bash
 cd ~/Downloads/MouseTrail
@@ -124,3 +134,5 @@ Glow = yes
 | `windows/Settings.txt` | Example settings for Windows |
 | `linux/mouse_trail.py` | The Linux program (Python 3 + GTK 3) |
 | `linux/settings.txt` | Default settings for Linux |
+| `linux/mouse_trail.png` | The icon for Linux |
+| `linux/install.sh` | Adds MouseTrail with its icon to the desktop and app menu |

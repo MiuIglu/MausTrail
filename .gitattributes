@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Linux files must keep Linux line endings
+*.sh text eol=lf
+*.py text eol=lf
+linux/settings.txt text eol=lf
