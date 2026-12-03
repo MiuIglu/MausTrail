@@ -20,9 +20,10 @@ Available for **Windows** and **Linux**.
 
 ### Download & start
 
-1. Go to [**Releases**](../../releases) and download `MouseTrail.exe`.
-2. Put it in its own folder and double-click it.
-3. Click on an empty spot on your desktop and move the mouse.
+1. Go to [**Releases**](../../releases) and download `MouseTrail-Windows.zip`.
+2. Unzip it (right-click → **Extract All**). You get a folder with `MouseTrail.exe` and `Settings.txt`.
+3. Double-click `MouseTrail.exe`.
+4. Click on an empty spot on your desktop and move the mouse.
 
 > **Windows warning:** Because the program is not signed, Windows may show *"Windows protected your PC"*. Click **More info** → **Run anyway**.
 
@@ -51,7 +52,7 @@ To redraw the icon: `powershell -ExecutionPolicy Bypass -File .\CreateIcon.ps1`
 
 ### Install
 
-1. Download `mouse_trail.py` from [**Releases**](../../releases) (or from the `linux` folder) and put it in its own folder.
+1. Go to [**Releases**](../../releases), download `MouseTrail-Linux.zip` and unzip it. You get a folder `MouseTrail` with `mouse_trail.py` (the program) and `settings.txt` (the settings).
 2. Install what it needs — open a terminal and type the line for your Linux:
 
 | Linux | Command |
@@ -62,11 +63,14 @@ To redraw the icon: `powershell -ExecutionPolicy Bypass -File .\CreateIcon.ps1`
 
 ### Start & stop
 
-In the terminal, go to the folder and start it:
+In the terminal, go to the unzipped folder and start it:
 
 ```bash
+cd ~/Downloads/MouseTrail
 python3 mouse_trail.py
 ```
+
+To change the settings, open `settings.txt` in that folder with any text editor and save.
 
 - **Stop:** press **Ctrl+C** in the terminal, or run `pkill -f mouse_trail.py`
 - **Run in the background:** `python3 mouse_trail.py &`
@@ -119,3 +123,4 @@ Glow = yes
 | `windows/CreateIcon.ps1` | Script that draws the icon |
 | `windows/Settings.txt` | Example settings for Windows |
 | `linux/mouse_trail.py` | The Linux program (Python 3 + GTK 3) |
+| `linux/settings.txt` | Default settings for Linux |

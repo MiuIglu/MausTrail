@@ -1,0 +1,35 @@
+# ===== MouseTrail settings =====
+# Change a value and save - the program applies it immediately.
+# Lines starting with # are just comments.
+#
+# Colors can be written as:
+#   - a name: Red, Orange, Yellow, Green, LightGreen, DarkGreen, Turquoise, LightBlue, Blue,
+#     DarkBlue, Purple, Pink, Rose, Magenta, Brown, Gold, Silver, Gray, White, Black
+#   - or a color code: #FF8800
+
+# How thick the trail is (in pixels, e.g. 5 to 40)
+Width = 14
+
+# How long the trail stays visible (in seconds, e.g. 0.3 to 2)
+Duration = 0.6
+
+# The colors of the trail - in exactly this order, separated by commas.
+# Only one color = single-colored trail.
+Colors = Red, Orange, Yellow, Green, Blue, Purple
+
+# How fast the colors change along the trail (0.2 = slow, 1 = normal, 3 = fast)
+Speed = 1
+
+# Length of the small pieces the trail is drawn from (in pixels).
+# Smaller = smoother trail (e.g. 2), bigger = more 'edgy' (e.g. 15)
+SegmentLength = 3
+
+# How often the mouse position is read (in milliseconds).
+# Smaller = rounder curves when you move fast (e.g. 1), bigger = more 'edgy' (e.g. 15)
+SampleInterval = 2
+
+# Should the trail glow? (yes / no)
+Glow = yes
+
+# Show the trail only on the desktop (yes) or everywhere (no)
+OnlyOnDesktop = yes

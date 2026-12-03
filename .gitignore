@@ -1,2 +1,5 @@
 # Built program - publish it as a GitHub release instead
 *.exe
+
+# Release ZIPs - upload them on the GitHub Releases page
+release/
