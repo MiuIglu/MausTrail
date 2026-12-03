@@ -20,6 +20,14 @@ Colors = Red, Orange, Yellow, Green, Blue, Purple
 # How fast the colors change along the trail (0.2 = slow, 1 = normal, 3 = fast)
 Speed = 1
 
+# Length of the small pieces the trail is drawn from (in pixels).
+# Smaller = smoother trail (e.g. 2), bigger = more 'edgy' (e.g. 15)
+SegmentLength = 1
+
+# How often the mouse position is read (in milliseconds).
+# Smaller = rounder curves when you move fast (e.g. 1), bigger = more 'edgy' (e.g. 15)
+SampleInterval = 2
+
 # Should the trail glow? (yes / no)
 Glow = no
 

@@ -1,20 +1,24 @@
 # MouseTrail 🖱️🌈
 
-A small Windows program that leaves a colorful, glowing **trail behind your mouse cursor** — but only while you are on the **desktop**. As soon as you click into another program, the trail disappears so it never gets in your way.
+A small program that leaves a colorful, glowing **trail behind your mouse cursor** — but only while you are on the **desktop**. As soon as you click into another program, the trail disappears so it never gets in your way.
 
-You can also give the mouse cursor its own color while you are on the desktop.
+Available for **Windows** and **Linux**.
 
 ## Features
 
 - 🌈 Smooth, fading mouse trail in any colors you like
 - 🎨 Choose the colors and their order, the width, length and speed of the trail
 - ✨ Optional glow effect
-- 🖱️ Optional colored mouse cursor (only on the desktop)
+- 🖱️ Optional colored mouse cursor (Windows only)
 - 🖥️ Works with multiple monitors
 - 👆 Click-through: the trail never blocks your clicks
 - ⚡ Settings are applied instantly when you save the settings file
 
-## Download & start
+---
+
+## 🪟 Windows
+
+### Download & start
 
 1. Go to [**Releases**](../../releases) and download `MouseTrail.exe`.
 2. Put it in its own folder and double-click it.
@@ -31,9 +35,53 @@ The program runs in the background. You can find its icon in the system tray (bo
 | Right-click → **Trail enabled** | Turn the trail on/off |
 | Right-click → **Exit** | Close the program |
 
-## Settings
+### Build it yourself
 
-On the first start, the program creates a file called `Settings.txt` next to `MouseTrail.exe`. Open it (double-click the tray icon), change a value and save with **Ctrl+S** — the change is applied immediately.
+No extra tools needed — the C# compiler is already part of Windows (.NET Framework 4). In the `windows` folder:
+
+```powershell
+& "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize /win32icon:MouseTrail.ico /out:MouseTrail.exe MouseTrail.cs
+```
+
+To redraw the icon: `powershell -ExecutionPolicy Bypass -File .\CreateIcon.ps1`
+
+---
+
+## 🐧 Linux
+
+### Install
+
+1. Download `mouse_trail.py` from [**Releases**](../../releases) (or from the `linux` folder) and put it in its own folder.
+2. Install what it needs — open a terminal and type the line for your Linux:
+
+| Linux | Command |
+|---|---|
+| Ubuntu, Debian, Linux Mint | `sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 x11-utils` |
+| Fedora | `sudo dnf install python3-gobject gtk3 xprop` |
+| Arch, Manjaro | `sudo pacman -S python-gobject gtk3 xorg-xprop` |
+
+### Start & stop
+
+In the terminal, go to the folder and start it:
+
+```bash
+python3 mouse_trail.py
+```
+
+- **Stop:** press **Ctrl+C** in the terminal, or run `pkill -f mouse_trail.py`
+- **Run in the background:** `python3 mouse_trail.py &`
+
+### Good to know
+
+- Works best on **X11**. On **Wayland**, the program runs through XWayland; depending on your desktop, the trail may only follow the mouse partly or not at all — then choose an "X11" / "Xorg" session on the login screen.
+- Your desktop needs a **compositor** (normal on GNOME, KDE, Cinnamon, Xfce with compositing turned on).
+- The colored mouse cursor is not available on Linux.
+
+---
+
+## ⚙️ Settings
+
+On the first start, the program creates a settings file next to the program — `Settings.txt` on Windows, `settings.txt` on Linux. Open it with any text editor (on Windows: double-click the tray icon), change a value and save — the change is applied immediately.
 
 | Setting | Meaning | Example |
 |---|---|---|
@@ -41,15 +89,18 @@ On the first start, the program creates a file called `Settings.txt` next to `Mo
 | `Duration` | How long the trail stays visible (seconds) | `Duration = 0.6` |
 | `Colors` | Trail colors, in this order, separated by commas | `Colors = Red, Orange, Yellow, Green, Blue, Purple` |
 | `Speed` | How fast the colors change along the trail | `Speed = 1` |
+| `SegmentLength` | Length of the small pieces the trail is drawn from — smaller = smoother | `SegmentLength = 3` |
+| `SampleInterval` | How often the mouse position is read, in milliseconds — smaller = rounder curves when you move fast | `SampleInterval = 2` |
 | `Glow` | Glow effect around the trail (`yes` / `no`) | `Glow = yes` |
-| `CursorColor` | Color of the mouse cursor on the desktop (`Default` = normal cursor) | `CursorColor = Pink` |
-| `CursorOutline` | Color of the outline around the cursor | `CursorOutline = Black` |
+| `CursorColor` | *(Windows)* Color of the mouse cursor on the desktop (`Default` = normal cursor) | `CursorColor = Pink` |
+| `CursorOutline` | *(Windows)* Color of the outline around the cursor | `CursorOutline = Black` |
+| `OnlyOnDesktop` | *(Linux)* Show the trail only on the desktop (`yes`) or everywhere (`no`) | `OnlyOnDesktop = yes` |
 
 **Colors** can be written as a name — Red, Orange, Yellow, Green, LightGreen, DarkGreen, Turquoise, LightBlue, Blue, DarkBlue, Purple, Pink, Rose, Magenta, Brown, Gold, Silver, Gray, White, Black — or as a color code like `#FF8800`.
 
-If something in the file is wrong (for example a misspelled color), a small message appears at the bottom right of the screen.
+If something in the file is wrong (for example a misspelled color), a small message tells you what is wrong.
 
-### Example: an "ocean" trail with a turquoise cursor
+### Example: an "ocean" trail
 
 ```
 Width = 20
@@ -57,29 +108,14 @@ Duration = 1
 Colors = DarkBlue, Blue, Turquoise, White
 Speed = 0.5
 Glow = yes
-CursorColor = Turquoise
-CursorOutline = White
 ```
 
-## Build it yourself
-
-No extra tools needed — the C# compiler is already part of Windows (.NET Framework 4).
-
-```powershell
-& "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize /win32icon:MouseTrail.ico /out:MouseTrail.exe MouseTrail.cs
-```
-
-To redraw the icon (`MouseTrail.ico`):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\CreateIcon.ps1
-```
-
-## Files
+## 📁 Files
 
 | File | Content |
 |---|---|
-| `MouseTrail.cs` | The whole program (C#, Windows Forms) |
-| `MouseTrail.ico` | The program icon |
-| `CreateIcon.ps1` | Script that draws the icon |
-| `Settings.txt` | Example settings (created automatically on first start) |
+| `windows/MouseTrail.cs` | The Windows program (C#, Windows Forms) |
+| `windows/MouseTrail.ico` | The program icon |
+| `windows/CreateIcon.ps1` | Script that draws the icon |
+| `windows/Settings.txt` | Example settings for Windows |
+| `linux/mouse_trail.py` | The Linux program (Python 3 + GTK 3) |

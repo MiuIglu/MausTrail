@@ -42,6 +42,8 @@ class Settings
     public double Duration = 0.6;
     public double Speed = 1.0;
     public bool Glow = true;
+    public float SegmentLength = 3f;
+    public int SampleInterval = 2;
     public List<Color> Colors = new List<Color>();
     public Color? CursorColor = null;   // null = normal Windows cursor
     public Color CursorOutline = Color.Black;
@@ -69,6 +71,14 @@ Colors = Red, Orange, Yellow, Green, Blue, Purple
 
 # How fast the colors change along the trail (0.2 = slow, 1 = normal, 3 = fast)
 Speed = 1
+
+# Length of the small pieces the trail is drawn from (in pixels).
+# Smaller = smoother trail (e.g. 2), bigger = more 'edgy' (e.g. 15)
+SegmentLength = 3
+
+# How often the mouse position is read (in milliseconds).
+# Smaller = rounder curves when you move fast (e.g. 1), bigger = more 'edgy' (e.g. 15)
+SampleInterval = 2
 
 # Should the trail glow? (yes / no)
 Glow = yes
@@ -126,6 +136,8 @@ CursorOutline = Black
                 case "width": st.Width = (float)Number(val, st.Width, 1, 200, st, key); break;
                 case "duration": st.Duration = Number(val, st.Duration, 0.05, 10, st, key); break;
                 case "speed": st.Speed = Number(val, st.Speed, 0, 20, st, key); break;
+                case "sampleinterval": st.SampleInterval = (int)Math.Round(Number(val, st.SampleInterval, 1, 50, st, key)); break;
+                case "segmentlength": st.SegmentLength = (float)Number(val, st.SegmentLength, 1, 100, st, key); break;
                 case "glow": st.Glow = !(low == "no" || low == "off" || low == "false" || low == "0"); break;
                 case "colors":
                     foreach (var part in val.Split(','))
@@ -233,9 +245,16 @@ static class Cursors2
 // ================= Trail window =================
 class TrailWindow : Form
 {
-    struct TrailPoint { public float X, Y; public double T; public long Nr; }
+    struct TrailPoint { public float X, Y; public double T; public double D; } // D = distance along the trail
 
     readonly List<TrailPoint> points = new List<TrailPoint>();
+    // The mouse is read on its own thread every few ms (SampleInterval) - much more often than the screen is redrawn,
+    // so fast circles stay round instead of turning into polygons.
+    readonly List<TrailPoint> pending = new List<TrailPoint>();
+    readonly object sampleLock = new object();
+    volatile bool sampling, running = true;
+    volatile int vsLeft, vsTop;
+    Thread sampler;
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     readonly NotifyIcon tray = new NotifyIcon();
@@ -243,7 +262,6 @@ class TrailWindow : Form
     Settings settings;
     DateTime settingsTime;
     double lastCheck;
-    long nextNr;
     bool enabled = true;
     bool wasEmpty = false;
     bool cursorColored = false;
@@ -318,11 +336,14 @@ class TrailWindow : Form
         base.OnHandleCreated(e);
         CreateBuffer();
         timer.Start();
+        sampler = new Thread(SampleLoop) { IsBackground = true };
+        sampler.Start();
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         timer.Stop();
+        running = false;
         Cursors2.Restore();
         tray.Visible = false;
         tray.Dispose();
@@ -335,6 +356,7 @@ class TrailWindow : Form
     {
         FreeBuffer();
         vs = SystemInformation.VirtualScreen;
+        vsLeft = vs.Left; vsTop = vs.Top;
         Bounds = vs;
         screenDC = GetDC(IntPtr.Zero);
         memDC = CreateCompatibleDC(screenDC);
@@ -363,6 +385,34 @@ class TrailWindow : Form
     }
 
     // ---------- Main loop ----------
+    void SampleLoop()
+    {
+        timeBeginPeriod(1); // makes Thread.Sleep(2) really ~2 ms
+        float lx = float.NaN, ly = 0;
+        while (running)
+        {
+            if (sampling)
+            {
+                POINT p; GetCursorPos(out p);
+                float x = p.X - vsLeft, y = p.Y - vsTop;
+                if (float.IsNaN(lx) || Math.Abs(lx - x) + Math.Abs(ly - y) > 0.5f)
+                {
+                    lock (sampleLock) pending.Add(new TrailPoint { X = x, Y = y, T = clock.Elapsed.TotalSeconds });
+                    lx = x; ly = y;
+                }
+            }
+            else lx = float.NaN;
+            var st = settings;
+            Thread.Sleep(st != null ? st.SampleInterval : 2);
+        }
+        timeEndPeriod(1);
+    }
+
+    static float Spline(float p0, float p1, float p2, float p3, float u)
+    {
+        return 0.5f * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u * u * u);
+    }
+
     void Tick()
     {
         double now = clock.Elapsed.TotalSeconds;
@@ -385,14 +435,23 @@ class TrailWindow : Form
         if (wantColor && !cursorColored) { Cursors2.Apply(settings.CursorColor.Value, settings.CursorOutline); cursorColored = true; }
         else if (!wantColor && cursorColored) { Cursors2.Restore(); cursorColored = false; }
 
-        if (desktop)
+        sampling = desktop;
+        lock (sampleLock)
         {
-            POINT p; GetCursorPos(out p);
-            float x = p.X - vs.Left, y = p.Y - vs.Top;
-            if (points.Count == 0 || Math.Abs(points[points.Count - 1].X - x) + Math.Abs(points[points.Count - 1].Y - y) > 0.5f)
-                points.Add(new TrailPoint { X = x, Y = y, T = now, Nr = nextNr++ });
+            if (desktop)
+                foreach (var q in pending)
+                {
+                    var r = q;
+                    if (points.Count > 0)
+                    {
+                        var last = points[points.Count - 1];
+                        r.D = last.D + Math.Sqrt((r.X - last.X) * (r.X - last.X) + (r.Y - last.Y) * (r.Y - last.Y));
+                    }
+                    points.Add(r);
+                }
+            pending.Clear();
         }
-        else points.Clear();
+        if (!desktop) points.Clear();
 
         points.RemoveAll(q => now - q.T > settings.Duration);
 
@@ -404,24 +463,46 @@ class TrailWindow : Form
         wasEmpty = false;
 
         g.Clear(Color.Transparent);
-        for (int i = 1; i < points.Count; i++)
+        using (var pen = new Pen(Color.White, 1f))
+        using (var glow = new Pen(Color.White, 1f))
         {
-            var a = points[i - 1]; var b = points[i];
-            float f = (float)(1 - (now - b.T) / settings.Duration); // 1 = new, 0 = old
-            if (f <= 0) continue;
-            Color color = ColorAt(b.Nr * 0.08 * settings.Speed);
-            float width = Math.Max(1f, settings.Width * (0.15f + 0.85f * f));
-
-            if (settings.Glow)
-                using (var glow = new Pen(Color.FromArgb((int)(70 * f), color), width * 2.2f))
-                {
-                    glow.StartCap = glow.EndCap = LineCap.Round;
-                    g.DrawLine(glow, a.X, a.Y, b.X, b.Y);
-                }
-            using (var pen = new Pen(Color.FromArgb((int)(230 * f), color), width))
+            pen.StartCap = pen.EndCap = glow.StartCap = glow.EndCap = LineCap.Round;
+            int n = points.Count;
+            for (int i = 1; i < n; i++)
             {
-                pen.StartCap = pen.EndCap = LineCap.Round;
-                g.DrawLine(pen, a.X, a.Y, b.X, b.Y);
+                // Smooth curve (Catmull-Rom spline) through the mouse positions, drawn in small pieces
+                var p0 = points[Math.Max(i - 2, 0)]; var p1 = points[i - 1];
+                var p2 = points[i]; var p3 = points[Math.Min(i + 1, n - 1)];
+                double dist = p2.D - p1.D;
+                int steps = Math.Max(1, Math.Min(300, (int)Math.Ceiling(dist / settings.SegmentLength)));
+                float pieceLen = (float)(dist / steps);
+                float px = p1.X, py = p1.Y;
+                for (int s = 1; s <= steps; s++)
+                {
+                    float u = (float)s / steps;
+                    float x = Spline(p0.X, p1.X, p2.X, p3.X, u);
+                    float y = Spline(p0.Y, p1.Y, p2.Y, p3.Y, u);
+                    double t = p1.T + (p2.T - p1.T) * u;
+                    double d = p1.D + (p2.D - p1.D) * u;
+                    float f = (float)(1 - (now - t) / settings.Duration); // 1 = new, 0 = old
+                    if (f > 0)
+                    {
+                        Color color = ColorAt(d / 50.0 * settings.Speed);
+                        float width = Math.Max(1f, settings.Width * (0.15f + 0.85f * f));
+                        if (settings.Glow)
+                        {
+                            // less glow per piece when pieces are short, so overlapping caps don't get too bright
+                            float glowAlpha = 70 * f * Math.Min(1f, 0.25f + pieceLen / (width * 2.2f));
+                            glow.Color = Color.FromArgb((int)glowAlpha, color);
+                            glow.Width = width * 2.2f;
+                            g.DrawLine(glow, px, py, x, y);
+                        }
+                        pen.Color = Color.FromArgb((int)(230 * f), color);
+                        pen.Width = width;
+                        g.DrawLine(pen, px, py, x, y);
+                    }
+                    px = x; py = y;
+                }
             }
         }
         Present();
@@ -476,6 +557,8 @@ class TrailWindow : Form
         public int bmiColors;
     }
 
+    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
