@@ -42,6 +42,7 @@ class Settings
     public double Duration = 0.6;
     public double Speed = 1.0;
     public bool Glow = true;
+    public bool HoldToDraw = true;
     public float SegmentLength = 3f;
     public int SampleInterval = 2;
     public List<Color> Colors = new List<Color>();
@@ -65,8 +66,12 @@ Width = 14
 # How long the trail stays visible (in seconds, e.g. 0.3 to 2)
 Duration = 0.6
 
-# The colors of the trail - in exactly this order, separated by commas.
-# Only one color = single-colored trail.
+# Ready-made color theme from Themes.txt: Rainbow, Dark, Ocean, Forest, Fire, Purple
+# (you can add your own themes there). Custom = use the Colors line below.
+Theme = Rainbow
+
+# Your own trail colors (only used when Theme = Custom) - in exactly this order,
+# separated by commas. Only one color = single-colored trail.
 Colors = Red, Orange, Yellow, Green, Blue, Purple
 
 # How fast the colors change along the trail (0.2 = slow, 1 = normal, 3 = fast)
@@ -83,12 +88,35 @@ SampleInterval = 2
 # Should the trail glow? (yes / no)
 Glow = yes
 
+# Draw lines that stay: hold the left mouse button and move = the line stays,
+# double-click = all lines disappear. (yes / no)
+HoldToDraw = yes
+
 # Color of the mouse cursor on the desktop. ""Default"" = normal Windows cursor.
 CursorColor = Default
 
 # Color of the outline around the mouse cursor
 CursorOutline = Black
 ";
+
+    public const string ThemesTemplate =
+@"# ===== MouseTrail color themes =====
+# Pick a theme in Settings.txt, e.g.:  Theme = Ocean
+# Each line: Name = colors in order (names like Red or codes like #FF8800).
+# You can change these themes or add your own lines.
+
+Rainbow = Red, Orange, Yellow, Green, Blue, Purple
+Dark    = #101010, #2A2A2A, #464646, #6E6E6E, #A0A0A0, #6E6E6E, #2A2A2A
+Ocean   = DarkBlue, Blue, LightBlue, White, LightBlue, Blue
+Forest  = DarkGreen, #1E8C3C, Green, #64DC64, LightGreen, #C8FF8C, #64DC64
+Fire    = #C81E00, Red, #FF6420, Orange, #FFB400, Yellow, #FFB400
+Purple  = #3C1478, #6428B4, Purple, #B464FF, #D2A0FF, #F0D2FF, #B464FF
+";
+
+    public static string ThemesPath(string settingsPath)
+    {
+        return Path.Combine(Path.GetDirectoryName(settingsPath), "Themes.txt");
+    }
 
     static readonly Dictionary<string, Color> Names = new Dictionary<string, Color>(StringComparer.OrdinalIgnoreCase);
 
@@ -122,6 +150,7 @@ CursorOutline = Black
     {
         var st = new Settings();
         if (!File.Exists(path)) File.WriteAllText(path, Template, new UTF8Encoding(true));
+        string theme = null;
         foreach (var raw in File.ReadAllLines(path))
         {
             string line = raw.Trim();
@@ -139,14 +168,9 @@ CursorOutline = Black
                 case "sampleinterval": st.SampleInterval = (int)Math.Round(Number(val, st.SampleInterval, 1, 50, st, key)); break;
                 case "segmentlength": st.SegmentLength = (float)Number(val, st.SegmentLength, 1, 100, st, key); break;
                 case "glow": st.Glow = !(low == "no" || low == "off" || low == "false" || low == "0"); break;
-                case "colors":
-                    foreach (var part in val.Split(','))
-                    {
-                        if (part.Trim().Length == 0) continue;
-                        Color? c = ParseColor(part);
-                        if (c.HasValue) st.Colors.Add(c.Value); else st.Errors.Add("Unknown color: " + part.Trim());
-                    }
-                    break;
+                case "holdtodraw": st.HoldToDraw = !(low == "no" || low == "off" || low == "false" || low == "0"); break;
+                case "theme": theme = val; break;
+                case "colors": ParseColors(val, st.Colors, st); break;
                 case "cursorcolor":
                     if (low == "default" || low == "normal" || low.Length == 0) st.CursorColor = null;
                     else { st.CursorColor = ParseColor(val); if (!st.CursorColor.HasValue) st.Errors.Add("Unknown cursor color: " + val); }
@@ -159,9 +183,38 @@ CursorOutline = Black
                     break;
             }
         }
+        if (theme != null && theme.Length > 0 && !theme.Equals("custom", StringComparison.OrdinalIgnoreCase)
+            && !theme.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            string tp = ThemesPath(path);
+            if (!File.Exists(tp)) File.WriteAllText(tp, ThemesTemplate, new UTF8Encoding(true));
+            bool found = false;
+            foreach (var raw in File.ReadAllLines(tp))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                int eq = line.IndexOf('=');
+                if (eq < 0 || !line.Substring(0, eq).Trim().Equals(theme, StringComparison.OrdinalIgnoreCase)) continue;
+                st.Colors.Clear();
+                ParseColors(line.Substring(eq + 1), st.Colors, st);
+                found = true;
+                break;
+            }
+            if (!found) st.Errors.Add("Unknown theme: " + theme + " (see Themes.txt)");
+        }
         if (st.Colors.Count == 0)
             foreach (var n in new[] { "red", "orange", "yellow", "green", "blue", "purple" }) st.Colors.Add(Names[n]);
         return st;
+    }
+
+    static void ParseColors(string val, List<Color> list, Settings st)
+    {
+        foreach (var part in val.Split(','))
+        {
+            if (part.Trim().Length == 0) continue;
+            Color? c = ParseColor(part);
+            if (c.HasValue) list.Add(c.Value); else st.Errors.Add("Unknown color: " + part.Trim());
+        }
     }
 
     static double Number(string val, double old, double min, double max, Settings st, string key)
@@ -245,7 +298,16 @@ static class Cursors2
 // ================= Trail window =================
 class TrailWindow : Form
 {
-    struct TrailPoint { public float X, Y; public double T; public double D; } // D = distance along the trail
+    struct TrailPoint { public float X, Y; public double T; public double D; public bool Hold; } // D = distance along the trail, Hold = left button down
+
+    // Lines drawn while holding the left mouse button - they stay until double-click
+    readonly List<List<TrailPoint>> strokes = new List<List<TrailPoint>>();
+    List<TrailPoint> curStroke;
+    Bitmap strokeLayer;
+    Graphics sg;
+    bool leftWasDown;
+    double lastPress = -10;
+    POINT lastPressPos;
 
     readonly List<TrailPoint> points = new List<TrailPoint>();
     // The mouse is read on its own thread every few ms (SampleInterval) - much more often than the screen is redrawn,
@@ -260,8 +322,9 @@ class TrailWindow : Form
     readonly NotifyIcon tray = new NotifyIcon();
     readonly string settingsPath = Path.Combine(Application.StartupPath, "Settings.txt");
     Settings settings;
-    DateTime settingsTime;
-    double lastCheck;
+    DateTime settingsTime, themesTime;
+    string ThemesFile { get { return Settings.ThemesPath(settingsPath); } }
+    double lastCheck, lastRaise;
     bool enabled = true;
     bool wasEmpty = false;
     bool cursorColored = false;
@@ -283,6 +346,7 @@ class TrailWindow : Form
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open settings", null, (s, e) => OpenSettings());
+        menu.Items.Add("Open themes", null, (s, e) => Process.Start("notepad.exe", "\"" + ThemesFile + "\""));
         var on = new ToolStripMenuItem("Trail enabled") { Checked = true, CheckOnClick = true };
         on.CheckedChanged += (s, e) => enabled = on.Checked;
         menu.Items.Add(on);
@@ -305,9 +369,13 @@ class TrailWindow : Form
     {
         try
         {
+            if (!File.Exists(ThemesFile)) File.WriteAllText(ThemesFile, Settings.ThemesTemplate, new UTF8Encoding(true));
             settings = Settings.Load(settingsPath);
             settingsTime = File.GetLastWriteTime(settingsPath);
+            themesTime = File.GetLastWriteTime(ThemesFile);
             cursorColored = false; // redraw the cursor with the new colors
+            if (!settings.HoldToDraw) ClearStrokes();
+            RedrawStrokes();       // kept lines in the new colors/width
             Cursors2.Restore();
             if (notify)
             {
@@ -372,13 +440,43 @@ class TrailWindow : Form
         image = new Bitmap(vs.Width, vs.Height, vs.Width * 4, PixelFormat.Format32bppPArgb, bits);
         g = Graphics.FromImage(image);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        strokeLayer = new Bitmap(vs.Width, vs.Height, PixelFormat.Format32bppPArgb);
+        sg = Graphics.FromImage(strokeLayer);
+        sg.SmoothingMode = SmoothingMode.AntiAlias;
+        RedrawStrokes();
         wasEmpty = false;
+    }
+
+    // Draws all kept lines again (after a display change or new settings)
+    void RedrawStrokes()
+    {
+        if (sg == null) return;
+        sg.Clear(Color.Transparent);
+        foreach (var s in strokes)
+            for (int i = 1; i < s.Count; i++)
+                if (s != curStroke || i < s.Count - 1) DrawSegment(sg, s, i, 0, true);
+    }
+
+    void ClearStrokes()
+    {
+        strokes.Clear();
+        curStroke = null;
+        if (sg != null) sg.Clear(Color.Transparent);
+    }
+
+    void EndStroke()
+    {
+        if (curStroke != null && curStroke.Count >= 2) DrawSegment(sg, curStroke, curStroke.Count - 1, 0, true);
+        else if (curStroke != null) strokes.Remove(curStroke); // just a click, no line
+        curStroke = null;
     }
 
     void FreeBuffer()
     {
         if (g != null) { g.Dispose(); g = null; }
         if (image != null) { image.Dispose(); image = null; }
+        if (sg != null) { sg.Dispose(); sg = null; }
+        if (strokeLayer != null) { strokeLayer.Dispose(); strokeLayer = null; }
         if (memDC != IntPtr.Zero) { SelectObject(memDC, oldBmp); DeleteDC(memDC); memDC = IntPtr.Zero; }
         if (dib != IntPtr.Zero) { DeleteObject(dib); dib = IntPtr.Zero; }
         if (screenDC != IntPtr.Zero) { ReleaseDC(IntPtr.Zero, screenDC); screenDC = IntPtr.Zero; }
@@ -389,19 +487,24 @@ class TrailWindow : Form
     {
         timeBeginPeriod(1); // makes Thread.Sleep(2) really ~2 ms
         float lx = float.NaN, ly = 0;
+        bool wasDown = false;
         while (running)
         {
             if (sampling)
             {
                 POINT p; GetCursorPos(out p);
                 float x = p.X - vsLeft, y = p.Y - vsTop;
-                if (float.IsNaN(lx) || Math.Abs(lx - x) + Math.Abs(ly - y) > 0.5f)
+                var st0 = settings;
+                bool down = st0 != null && st0.HoldToDraw && (GetAsyncKeyState(0x01) & 0x8000) != 0;
+                // a new point when the mouse moved - or when the button was just pressed (start of a line)
+                if (float.IsNaN(lx) || Math.Abs(lx - x) + Math.Abs(ly - y) > 0.5f || (down && !wasDown))
                 {
-                    lock (sampleLock) pending.Add(new TrailPoint { X = x, Y = y, T = clock.Elapsed.TotalSeconds });
+                    lock (sampleLock) pending.Add(new TrailPoint { X = x, Y = y, T = clock.Elapsed.TotalSeconds, Hold = down });
                     lx = x; ly = y;
                 }
+                wasDown = down;
             }
-            else lx = float.NaN;
+            else { lx = float.NaN; wasDown = false; }
             var st = settings;
             Thread.Sleep(st != null ? st.SampleInterval : 2);
         }
@@ -423,7 +526,8 @@ class TrailWindow : Form
             lastCheck = now;
             try
             {
-                if (!File.Exists(settingsPath) || File.GetLastWriteTime(settingsPath) != settingsTime) LoadSettings(true);
+                if (!File.Exists(settingsPath) || File.GetLastWriteTime(settingsPath) != settingsTime
+                    || File.GetLastWriteTime(ThemesFile) != themesTime) LoadSettings(true);
             }
             catch (IOException) { }
         }
@@ -436,6 +540,13 @@ class TrailWindow : Form
         else if (!wantColor && cursorColored) { Cursors2.Restore(); cursorColored = false; }
 
         sampling = desktop;
+
+        // Keep the trail above full-screen windows like BlackScreen
+        if (desktop && now - lastRaise > 0.5)
+        {
+            lastRaise = now;
+            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // HWND_TOPMOST, NOSIZE|NOMOVE|NOACTIVATE
+        }
         lock (sampleLock)
         {
             if (desktop)
@@ -448,64 +559,101 @@ class TrailWindow : Form
                         r.D = last.D + Math.Sqrt((r.X - last.X) * (r.X - last.X) + (r.Y - last.Y) * (r.Y - last.Y));
                     }
                     points.Add(r);
+                    AddToStroke(r);
                 }
             pending.Clear();
         }
-        if (!desktop) points.Clear();
+        if (!desktop) { points.Clear(); EndStroke(); }
+
+        // Left button released -> the line is finished (but stays)
+        if (curStroke != null && (GetAsyncKeyState(0x01) & 0x8000) == 0) EndStroke();
+
+        // Double-click with the left button on the desktop removes all kept lines
+        bool leftDown = (GetAsyncKeyState(0x01) & 0x8000) != 0;
+        if (desktop && leftDown && !leftWasDown)
+        {
+            POINT c; GetCursorPos(out c);
+            if (now - lastPress < GetDoubleClickTime() / 1000.0
+                && Math.Abs(c.X - lastPressPos.X) <= 8 && Math.Abs(c.Y - lastPressPos.Y) <= 8)
+            {
+                ClearStrokes();
+                lastPress = -10;
+            }
+            else { lastPress = now; lastPressPos = c; }
+        }
+        leftWasDown = leftDown;
 
         points.RemoveAll(q => now - q.T > settings.Duration);
 
-        if (points.Count < 2)
+        bool showStrokes = desktop && strokes.Count > 0;
+        if (points.Count < 2 && !showStrokes)
         {
             if (!wasEmpty) { g.Clear(Color.Transparent); Present(); wasEmpty = true; }
             return;
         }
         wasEmpty = false;
 
-        g.Clear(Color.Transparent);
-        using (var pen = new Pen(Color.White, 1f))
-        using (var glow = new Pen(Color.White, 1f))
+        if (showStrokes)
         {
-            pen.StartCap = pen.EndCap = glow.StartCap = glow.EndCap = LineCap.Round;
-            int n = points.Count;
-            for (int i = 1; i < n; i++)
-            {
-                // Smooth curve (Catmull-Rom spline) through the mouse positions, drawn in small pieces
-                var p0 = points[Math.Max(i - 2, 0)]; var p1 = points[i - 1];
-                var p2 = points[i]; var p3 = points[Math.Min(i + 1, n - 1)];
-                double dist = p2.D - p1.D;
-                int steps = Math.Max(1, Math.Min(300, (int)Math.Ceiling(dist / settings.SegmentLength)));
-                float pieceLen = (float)(dist / steps);
-                float px = p1.X, py = p1.Y;
-                for (int s = 1; s <= steps; s++)
-                {
-                    float u = (float)s / steps;
-                    float x = Spline(p0.X, p1.X, p2.X, p3.X, u);
-                    float y = Spline(p0.Y, p1.Y, p2.Y, p3.Y, u);
-                    double t = p1.T + (p2.T - p1.T) * u;
-                    double d = p1.D + (p2.D - p1.D) * u;
-                    float f = (float)(1 - (now - t) / settings.Duration); // 1 = new, 0 = old
-                    if (f > 0)
-                    {
-                        Color color = ColorAt(d / 50.0 * settings.Speed);
-                        float width = Math.Max(1f, settings.Width * (0.15f + 0.85f * f));
-                        if (settings.Glow)
-                        {
-                            // less glow per piece when pieces are short, so overlapping caps don't get too bright
-                            float glowAlpha = 70 * f * Math.Min(1f, 0.25f + pieceLen / (width * 2.2f));
-                            glow.Color = Color.FromArgb((int)glowAlpha, color);
-                            glow.Width = width * 2.2f;
-                            g.DrawLine(glow, px, py, x, y);
-                        }
-                        pen.Color = Color.FromArgb((int)(230 * f), color);
-                        pen.Width = width;
-                        g.DrawLine(pen, px, py, x, y);
-                    }
-                    px = x; py = y;
-                }
-            }
+            g.CompositingMode = CompositingMode.SourceCopy;
+            g.DrawImageUnscaled(strokeLayer, 0, 0);
+            g.CompositingMode = CompositingMode.SourceOver;
         }
+        else g.Clear(Color.Transparent);
+        for (int i = 1; i < points.Count; i++) DrawSegment(g, points, i, now, false);
         Present();
+    }
+
+    void AddToStroke(TrailPoint r)
+    {
+        if (!r.Hold) { EndStroke(); return; }
+        if (curStroke == null) { curStroke = new List<TrailPoint>(); strokes.Add(curStroke); }
+        curStroke.Add(r);
+        // a piece can be drawn once the point after it is known (for the smooth curve)
+        if (curStroke.Count >= 3) DrawSegment(sg, curStroke, curStroke.Count - 2, 0, true);
+    }
+
+    Pen pen = new Pen(Color.White, 1f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+    Pen glow = new Pen(Color.White, 1f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+
+    // Draws the piece from pts[i-1] to pts[i] as a smooth curve (Catmull-Rom spline) in small pieces.
+    // keep = a kept line (full color, no fading)
+    void DrawSegment(Graphics gr, List<TrailPoint> pts, int i, double now, bool keep)
+    {
+        if (gr == null) return;
+        int n = pts.Count;
+        var p0 = pts[Math.Max(i - 2, 0)]; var p1 = pts[i - 1];
+        var p2 = pts[i]; var p3 = pts[Math.Min(i + 1, n - 1)];
+        double dist = p2.D - p1.D;
+        int steps = Math.Max(1, Math.Min(300, (int)Math.Ceiling(dist / settings.SegmentLength)));
+        float pieceLen = (float)(dist / steps);
+        float px = p1.X, py = p1.Y;
+        for (int s = 1; s <= steps; s++)
+        {
+            float u = (float)s / steps;
+            float x = Spline(p0.X, p1.X, p2.X, p3.X, u);
+            float y = Spline(p0.Y, p1.Y, p2.Y, p3.Y, u);
+            double t = p1.T + (p2.T - p1.T) * u;
+            double d = p1.D + (p2.D - p1.D) * u;
+            float f = keep ? 1f : (float)(1 - (now - t) / settings.Duration); // 1 = new, 0 = old
+            if (f > 0)
+            {
+                Color color = ColorAt(d / 50.0 * settings.Speed);
+                float width = Math.Max(1f, settings.Width * (0.15f + 0.85f * f));
+                if (settings.Glow)
+                {
+                    // less glow per piece when pieces are short, so overlapping caps don't get too bright
+                    float glowAlpha = 70 * f * Math.Min(1f, 0.25f + pieceLen / (width * 2.2f));
+                    glow.Color = Color.FromArgb((int)glowAlpha, color);
+                    glow.Width = width * 2.2f;
+                    gr.DrawLine(glow, px, py, x, y);
+                }
+                pen.Color = Color.FromArgb((int)(230 * f), color);
+                pen.Width = width;
+                gr.DrawLine(pen, px, py, x, y);
+            }
+            px = x; py = y;
+        }
     }
 
     // Color from the color list - smoothly blended, in the configured order
@@ -540,7 +688,11 @@ class TrailWindow : Form
         var sb = new StringBuilder(64);
         GetClassName(h, sb, sb.Capacity);
         string k = sb.ToString();
-        return k == "Progman" || k == "WorkerW";
+        if (k == "Progman" || k == "WorkerW") return true;
+        // The BlackScreen program counts as desktop too
+        var title = new StringBuilder(64);
+        GetWindowText(h, title, title.Capacity);
+        return title.ToString() == "MouseTrail BlackScreen";
     }
 
     // ---------- Windows API ----------
@@ -561,7 +713,11 @@ class TrailWindow : Form
     [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("user32.dll")]

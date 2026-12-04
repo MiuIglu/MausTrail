@@ -45,8 +45,12 @@ Width = 14
 # How long the trail stays visible (in seconds, e.g. 0.3 to 2)
 Duration = 0.6
 
-# The colors of the trail - in exactly this order, separated by commas.
-# Only one color = single-colored trail.
+# Ready-made color theme from themes.txt: Rainbow, Dark, Ocean, Forest, Fire, Purple
+# (you can add your own themes there). Custom = use the Colors line below.
+Theme = Rainbow
+
+# Your own trail colors (only used when Theme = Custom) - in exactly this order,
+# separated by commas. Only one color = single-colored trail.
 Colors = Red, Orange, Yellow, Green, Blue, Purple
 
 # How fast the colors change along the trail (0.2 = slow, 1 = normal, 3 = fast)
@@ -63,8 +67,27 @@ SampleInterval = 2
 # Should the trail glow? (yes / no)
 Glow = yes
 
+# Draw lines that stay: hold the left mouse button and move = the line stays,
+# double-click = all lines disappear. (yes / no)
+HoldToDraw = yes
+
 # Show the trail only on the desktop (yes) or everywhere (no)
 OnlyOnDesktop = yes
+"""
+
+THEMES_PATH = os.path.join(HERE, "themes.txt")
+
+THEMES_TEMPLATE = """# ===== MouseTrail color themes =====
+# Pick a theme in settings.txt, e.g.:  Theme = Ocean
+# Each line: Name = colors in order (names like Red or codes like #FF8800).
+# You can change these themes or add your own lines.
+
+Rainbow = Red, Orange, Yellow, Green, Blue, Purple
+Dark    = #101010, #2A2A2A, #464646, #6E6E6E, #A0A0A0, #6E6E6E, #2A2A2A
+Ocean   = DarkBlue, Blue, LightBlue, White, LightBlue, Blue
+Forest  = DarkGreen, #1E8C3C, Green, #64DC64, LightGreen, #C8FF8C, #64DC64
+Fire    = #C81E00, Red, #FF6420, Orange, #FFB400, Yellow, #FFB400
+Purple  = #3C1478, #6428B4, Purple, #B464FF, #D2A0FF, #F0D2FF, #B464FF
 """
 
 COLOR_NAMES = {}
@@ -94,12 +117,26 @@ def parse_color(s):
     return None
 
 
+def ensure_themes_file():
+    if not os.path.exists(THEMES_PATH):
+        with open(THEMES_PATH, "w", encoding="utf-8") as f:
+            f.write(THEMES_TEMPLATE)
+
+
+def themes_mtime():
+    try:
+        return os.path.getmtime(THEMES_PATH)
+    except OSError:
+        return 0
+
+
 class Settings:
     def __init__(self):
         self.width = 14.0
         self.duration = 0.6
         self.speed = 1.0
         self.glow = True
+        self.hold_to_draw = True
         self.segment_length = 3.0
         self.sample_interval = 2
         self.only_desktop = True
@@ -114,6 +151,7 @@ class Settings:
                 f.write(TEMPLATE)
         with open(path, encoding="utf-8-sig") as f:
             lines = f.readlines()
+        theme = None
         for raw in lines:
             line = raw.strip()
             if not line or line.startswith("#") or "=" not in line:
@@ -132,24 +170,44 @@ class Settings:
                 st.segment_length = st._number(val, st.segment_length, 1, 100, key)
             elif k == "glow":
                 st.glow = low not in ("no", "off", "false", "0")
+            elif k == "holdtodraw":
+                st.hold_to_draw = low not in ("no", "off", "false", "0")
             elif k == "onlyondesktop":
                 st.only_desktop = low not in ("no", "off", "false", "0")
+            elif k == "theme":
+                theme = val
             elif k == "colors":
-                for part in val.split(","):
-                    if not part.strip():
-                        continue
-                    c = parse_color(part)
-                    if c:
-                        st.colors.append(c)
-                    else:
-                        st.errors.append("Unknown color: " + part.strip())
+                st._colors(val, st.colors)
             elif k in ("cursorcolor", "cursoroutline"):
                 pass  # only available in the Windows version
             else:
                 st.errors.append("Unknown setting: " + key)
+        if theme and theme.lower() not in ("custom", "none"):
+            ensure_themes_file()
+            with open(THEMES_PATH, encoding="utf-8-sig") as f:
+                for raw in f:
+                    line = raw.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        name, cols = line.split("=", 1)
+                        if name.strip().lower() == theme.lower():
+                            st.colors = []
+                            st._colors(cols, st.colors)
+                            break
+                else:
+                    st.errors.append("Unknown theme: " + theme + " (see themes.txt)")
         if not st.colors:
             st.colors = [COLOR_NAMES[n] for n in DEFAULT_COLORS]
         return st
+
+    def _colors(self, val, out):
+        for part in val.split(","):
+            if not part.strip():
+                continue
+            c = parse_color(part)
+            if c:
+                out.append(c)
+            else:
+                self.errors.append("Unknown color: " + part.strip())
 
     def _number(self, val, old, lo, hi, key):
         try:
@@ -189,9 +247,10 @@ class DesktopChecker:
             m = re.search(r"window id # (0x[0-9a-fA-F]+)", out)
             if not m or int(m.group(1), 16) == 0:
                 return True  # no active window = desktop
-            out = subprocess.run(["xprop", "-id", m.group(1), "_NET_WM_WINDOW_TYPE"],
+            out = subprocess.run(["xprop", "-id", m.group(1), "_NET_WM_WINDOW_TYPE", "_NET_WM_NAME"],
                                  capture_output=True, text=True, timeout=1).stdout
-            return "_NET_WM_WINDOW_TYPE_DESKTOP" in out
+            # "MouseTrail BlackScreen" = BlackScreen + MouseTrail, counts as desktop
+            return "_NET_WM_WINDOW_TYPE_DESKTOP" in out or "MouseTrail BlackScreen" in out
         except Exception:
             return True
 
@@ -215,7 +274,15 @@ class TrailWindow(Gtk.Window):
         self.connect("realize", lambda w: w.input_shape_combine_region(cairo.Region()))  # click-through
 
         self.pointer = Gdk.Display.get_default().get_default_seat().get_pointer()
-        self.points = []  # (x, y, time, distance along the trail)
+        self.root = Gdk.get_default_root_window()
+        self.points = []  # (x, y, time, distance along the trail, left button held)
+        self.strokes = []  # kept lines (drawn while holding the left button)
+        self.cur_stroke = None
+        self.layer = None
+        self.left_down = self.left_was_down = False
+        self.last_press, self.last_press_pos = -10, (0, 0)
+        self.double_click_time = Gtk.Settings.get_default().get_property("gtk-double-click-time") / 1000.0
+        self.now = 0
         self.active = True
         self.start = time.monotonic()
         self.checker = DesktopChecker()
@@ -223,6 +290,7 @@ class TrailWindow(Gtk.Window):
         self.last_desktop_check = 0
         self.last_settings_check = 0
         self.settings_mtime = 0
+        self.themes_mtime = 0
         self.settings = None
         self.load_settings(False)
 
@@ -240,25 +308,39 @@ class TrailWindow(Gtk.Window):
             self.sample_id = GLib.timeout_add(self.sample_ms, self.sample)
             return False  # stops the old timer
         if self.active:
-            _, x, y = self.pointer.get_position()
+            _, x, y, mask = self.root.get_device_position(self.pointer)
+            self.left_down = bool(mask & Gdk.ModifierType.BUTTON1_MASK)
+            hold = self.left_down and self.settings.hold_to_draw
+            t = time.monotonic() - self.start
             if not self.points:
-                self.points.append((x, y, time.monotonic() - self.start, 0.0))
+                p = (x, y, t, 0.0, hold)
             else:
-                lx, ly, _, ld = self.points[-1]
-                if abs(lx - x) + abs(ly - y) > 0.5:
-                    d = ld + ((x - lx) ** 2 + (y - ly) ** 2) ** 0.5
-                    self.points.append((x, y, time.monotonic() - self.start, d))
+                lx, ly, _, ld, _ = self.points[-1]
+                # a new point when the mouse moved - or when the button was just pressed (start of a line)
+                if abs(lx - x) + abs(ly - y) > 0.5 or (hold and self.cur_stroke is None):
+                    p = (x, y, t, ld + ((x - lx) ** 2 + (y - ly) ** 2) ** 0.5, hold)
+                else:
+                    p = None
+            if p:
+                self.points.append(p)
+                self.add_to_stroke(p)
         return True
 
     def load_settings(self, show_message):
         try:
+            ensure_themes_file()
             self.settings = Settings.load(SETTINGS_PATH)
             self.settings_mtime = os.path.getmtime(SETTINGS_PATH)
+            self.themes_mtime = themes_mtime()
         except OSError:
             if self.settings is None:
                 self.settings = Settings()
                 self.settings.colors = [COLOR_NAMES[n] for n in DEFAULT_COLORS]
             return
+        if hasattr(self, "strokes"):
+            if not self.settings.hold_to_draw:
+                self.clear_strokes()
+            self.redraw_strokes()  # kept lines in the new colors/width
         if self.settings.errors:
             notify("MouseTrail - problem in settings", "\n".join(self.settings.errors))
         elif show_message:
@@ -271,7 +353,8 @@ class TrailWindow(Gtk.Window):
         if now - self.last_settings_check > 0.5:
             self.last_settings_check = now
             try:
-                if os.path.getmtime(SETTINGS_PATH) != self.settings_mtime:
+                if (os.path.getmtime(SETTINGS_PATH) != self.settings_mtime
+                        or themes_mtime() != self.themes_mtime):
                     self.load_settings(True)
                     st = self.settings
             except OSError:
@@ -289,8 +372,23 @@ class TrailWindow(Gtk.Window):
                 self.show_all()
         else:
             self.points.clear()
+            self.end_stroke()
             if self.get_visible():
                 self.hide()
+
+        # Left button released -> the line is finished (but stays)
+        if self.cur_stroke is not None and not self.left_down:
+            self.end_stroke()
+        # Double-click with the left button removes all kept lines
+        if active and self.left_down and not self.left_was_down:
+            _, x, y, _ = self.root.get_device_position(self.pointer)
+            lx, ly = self.last_press_pos
+            if now - self.last_press < self.double_click_time and abs(x - lx) <= 8 and abs(y - ly) <= 8:
+                self.clear_strokes()
+                self.last_press = -10
+            else:
+                self.last_press, self.last_press_pos = now, (x, y)
+        self.left_was_down = self.left_down
 
         self.points = [p for p in self.points if now - p[2] <= st.duration]
         self.now = now
@@ -308,17 +406,76 @@ class TrailWindow(Gtk.Window):
         a, b = cols[i % n], cols[(i + 1) % n]
         return tuple(a[k] + (b[k] - a[k]) * f for k in range(3))
 
-    def on_draw(self, widget, cr):
-        cr.set_operator(cairo.OPERATOR_SOURCE)
-        cr.set_source_rgba(0, 0, 0, 0)
+    # ----- Lines drawn while holding the left mouse button - they stay until double-click -----
+
+    def stroke_context(self):
+        w, h = self.get_screen().get_width(), self.get_screen().get_height()
+        if self.layer is None or self.layer.get_width() != w or self.layer.get_height() != h:
+            self.layer = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+            self.redraw_strokes()
+        cr = cairo.Context(self.layer)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        return cr
+
+    def redraw_strokes(self):
+        if self.layer is None:
+            return
+        cr = cairo.Context(self.layer)
+        cr.set_operator(cairo.OPERATOR_CLEAR)
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        for s in self.strokes:
+            last = len(s) - 1 if s is self.cur_stroke else len(s)
+            for i in range(1, last):
+                self.draw_segment(cr, s, i, True)
+
+    def add_to_stroke(self, p):
+        if not p[4]:
+            self.end_stroke()
+            return
+        if self.cur_stroke is None:
+            self.cur_stroke = []
+            self.strokes.append(self.cur_stroke)
+        self.cur_stroke.append(p)
+        # a piece can be drawn once the point after it is known (for the smooth curve)
+        if len(self.cur_stroke) >= 3:
+            self.draw_segment(self.stroke_context(), self.cur_stroke, len(self.cur_stroke) - 2, True)
+
+    def end_stroke(self):
+        s = self.cur_stroke
+        if s is not None:
+            if len(s) >= 2:
+                self.draw_segment(self.stroke_context(), s, len(s) - 1, True)
+            else:
+                self.strokes.remove(s)  # just a click, no line
+        self.cur_stroke = None
+
+    def clear_strokes(self):
+        self.strokes = []
+        self.cur_stroke = None
+        if self.layer is not None:
+            self.redraw_strokes()
+
+    def on_draw(self, widget, cr):
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        if self.strokes and self.layer is not None:
+            cr.set_source_surface(self.layer, 0, 0)
+        else:
+            cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        for i in range(1, len(self.points)):
+            self.draw_segment(cr, self.points, i, False)
+        return False
+
+    def draw_segment(self, cr, pts, i, keep):
+        """Draws pts[i-1] -> pts[i] as a smooth curve (Catmull-Rom spline) in small pieces.
+        keep = a kept line (full color, no fading)"""
         st = self.settings
-        pts = self.points
         n = len(pts)
-        for i in range(1, n):
-            # Smooth curve (Catmull-Rom spline) through the mouse positions, drawn in small pieces
+        if True:
             p0, p1, p2, p3 = pts[max(i - 2, 0)], pts[i - 1], pts[i], pts[min(i + 1, n - 1)]
             dist = p2[3] - p1[3]
             steps = max(1, min(300, int(-(-dist // st.segment_length))))
@@ -330,7 +487,7 @@ class TrailWindow(Gtk.Window):
                 y1 = spline(p0[1], p1[1], p2[1], p3[1], u)
                 t = p1[2] + (p2[2] - p1[2]) * u
                 d = p1[3] + (p2[3] - p1[3]) * u
-                f = 1 - (self.now - t) / st.duration  # 1 = new, 0 = old
+                f = 1.0 if keep else 1 - (self.now - t) / st.duration  # 1 = new, 0 = old
                 if f <= 0:
                     x0, y0 = x1, y1
                     continue

@@ -1,0 +1,11 @@
+# ===== MouseTrail color themes =====
+# Pick a theme in settings.txt, e.g.:  Theme = Ocean
+# Each line: Name = colors in order (names like Red or codes like #FF8800).
+# You can change these themes or add your own lines.
+
+Rainbow = Red, Orange, Yellow, Green, Blue, Purple
+Dark    = #101010, #2A2A2A, #464646, #6E6E6E, #A0A0A0, #6E6E6E, #2A2A2A
+Ocean   = DarkBlue, Blue, LightBlue, White, LightBlue, Blue
+Forest  = DarkGreen, #1E8C3C, Green, #64DC64, LightGreen, #C8FF8C, #64DC64
+Fire    = #C81E00, Red, #FF6420, Orange, #FFB400, Yellow, #FFB400
+Purple  = #3C1478, #6428B4, Purple, #B464FF, #D2A0FF, #F0D2FF, #B464FF

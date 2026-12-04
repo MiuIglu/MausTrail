@@ -13,8 +13,12 @@ Width = 14
 # How long the trail stays visible (in seconds, e.g. 0.3 to 2)
 Duration = 0.6
 
-# The colors of the trail - in exactly this order, separated by commas.
-# Only one color = single-colored trail.
+# Ready-made color theme from themes.txt: Rainbow, Dark, Ocean, Forest, Fire, Purple
+# (you can add your own themes there). Custom = use the Colors line below.
+Theme = Rainbow
+
+# Your own trail colors (only used when Theme = Custom) - in exactly this order,
+# separated by commas. Only one color = single-colored trail.
 Colors = Red, Orange, Yellow, Green, Blue, Purple
 
 # How fast the colors change along the trail (0.2 = slow, 1 = normal, 3 = fast)
@@ -30,6 +34,10 @@ SampleInterval = 2
 
 # Should the trail glow? (yes / no)
 Glow = yes
+
+# Draw lines that stay: hold the left mouse button and move = the line stays,
+# double-click = all lines disappear. (yes / no)
+HoldToDraw = yes
 
 # Show the trail only on the desktop (yes) or everywhere (no)
 OnlyOnDesktop = yes

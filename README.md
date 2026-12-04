@@ -9,10 +9,19 @@ Available for **Windows** and **Linux**.
 - 🌈 Smooth, fading mouse trail in any colors you like
 - 🎨 Choose the colors and their order, the width, length and speed of the trail
 - ✨ Optional glow effect
+- ✏️ Draw lines that stay: hold the left mouse button and move — double-click to erase them
 - 🖱️ Optional colored mouse cursor (Windows only)
 - 🖥️ Works with multiple monitors
 - 👆 Click-through: the trail never blocks your clicks
 - ⚡ Settings are applied instantly when you save the settings file
+
+## ⬛ Play around on a black screen
+
+Want to just draw and play with the trail? **BlackScreen** is already included — in the [`BlackScreen`](BlackScreen) folder of this project and in the release ZIPs. Start **BlackScreen + MouseTrail** (`BlackScreenPlusMouseTrail.exe` on Windows, `black_screen_plus_mouse_trail.py` on Linux): all your monitors turn black, the mouse stays visible — and MouseTrail draws its trail on it. The colors look best on black! ✨ Press **Esc** to leave the black screen.
+
+BlackScreen is also available on its own: [**github.com/MiuIglu/BlackScreen**](https://github.com/MiuIglu/BlackScreen).
+
+Works on Windows and Linux.
 
 ---
 
@@ -101,16 +110,33 @@ On the first start, the program creates a settings file next to the program — 
 |---|---|---|
 | `Width` | Thickness of the trail in pixels | `Width = 14` |
 | `Duration` | How long the trail stays visible (seconds) | `Duration = 0.6` |
-| `Colors` | Trail colors, in this order, separated by commas | `Colors = Red, Orange, Yellow, Green, Blue, Purple` |
+| `Theme` | Ready-made color theme from the themes file: `Rainbow`, `Dark`, `Ocean`, `Forest`, `Fire`, `Purple` — or `Custom` to use `Colors` | `Theme = Ocean` |
+| `Colors` | Your own trail colors (when `Theme = Custom`), in this order, separated by commas | `Colors = Red, Orange, Yellow, Green, Blue, Purple` |
 | `Speed` | How fast the colors change along the trail | `Speed = 1` |
 | `SegmentLength` | Length of the small pieces the trail is drawn from — smaller = smoother | `SegmentLength = 3` |
 | `SampleInterval` | How often the mouse position is read, in milliseconds — smaller = rounder curves when you move fast | `SampleInterval = 2` |
 | `Glow` | Glow effect around the trail (`yes` / `no`) | `Glow = yes` |
+| `HoldToDraw` | Drawing mode: hold the left mouse button and move — the line stays; double-click removes all lines (`yes` / `no`) | `HoldToDraw = yes` |
 | `CursorColor` | *(Windows)* Color of the mouse cursor on the desktop (`Default` = normal cursor) | `CursorColor = Pink` |
 | `CursorOutline` | *(Windows)* Color of the outline around the cursor | `CursorOutline = Black` |
 | `OnlyOnDesktop` | *(Linux)* Show the trail only on the desktop (`yes`) or everywhere (`no`) | `OnlyOnDesktop = yes` |
 
 **Colors** can be written as a name — Red, Orange, Yellow, Green, LightGreen, DarkGreen, Turquoise, LightBlue, Blue, DarkBlue, Purple, Pink, Rose, Magenta, Brown, Gold, Silver, Gray, White, Black — or as a color code like `#FF8800`.
+
+### Themes
+
+The themes live in their own file next to the settings — `Themes.txt` on Windows (tray menu → **Open themes**), `themes.txt` on Linux. Each line is a theme name followed by its colors:
+
+| Theme | Colors |
+|---|---|
+| `Rainbow` | red, orange, yellow, green, blue, purple |
+| `Dark` | black and shades of gray |
+| `Ocean` | dark blue, blue, light blue, white |
+| `Forest` | many shades of green |
+| `Fire` | red, orange, yellow |
+| `Purple` | many shades of purple |
+
+You can change a theme or add your own line, e.g. `Candy = Pink, Rose, White`, and then use it with `Theme = Candy`.
 
 If something in the file is wrong (for example a misspelled color), a small message tells you what is wrong.
 
@@ -119,6 +145,7 @@ If something in the file is wrong (for example a misspelled color), a small mess
 ```
 Width = 20
 Duration = 1
+Theme = Custom
 Colors = DarkBlue, Blue, Turquoise, White
 Speed = 0.5
 Glow = yes
@@ -132,7 +159,10 @@ Glow = yes
 | `windows/MouseTrail.ico` | The program icon |
 | `windows/CreateIcon.ps1` | Script that draws the icon |
 | `windows/Settings.txt` | Example settings for Windows |
+| `windows/Themes.txt` | Color themes for Windows |
+| `linux/themes.txt` | Color themes for Linux |
 | `linux/mouse_trail.py` | The Linux program (Python 3 + GTK 3) |
 | `linux/settings.txt` | Default settings for Linux |
 | `linux/mouse_trail.png` | The icon for Linux |
 | `linux/install.sh` | Adds MouseTrail with its icon to the desktop and app menu |
+| `BlackScreen/` | BlackScreen and BlackScreen + MouseTrail (Windows and Linux) — see its [README](BlackScreen/README.md) |
